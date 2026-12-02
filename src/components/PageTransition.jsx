@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { UI_CONFIG } from '../ui-config.js'
 
 const INK = '#0b0b0d'
 const W = UI_CONFIG.wipe
 const C = UI_CONFIG.curtain
+const Q = UI_CONFIG.quick
 const CURTAIN = { duration: C.durationMs / 1000, ease: C.ease }
+// frequency of use: after the first jump(s), a plain slide + a faster split
+const QUICK_WIPE = { keyframes: ['100%', '0%'], transition: { duration: Q.wipeMs / 1000, ease: Q.ease } }
+const QUICK_CURTAIN = { duration: Q.curtainMs / 1000, ease: Q.ease }
 
 // Phase 1: build the heavy-but-flowing wipe from the tuning config.
 // x (translateX of the sheet) runs 100% → 0% (covering) as:
@@ -98,6 +102,24 @@ export function PageTransitionProvider({ children }) {
   const [phase, setPhase] = useState('idle') // idle | wipe | cover | curtain
   const pending = useRef(null)
   const coveredRef = useRef(false)
+  const uses = useRef(0) // jumps run so far this visit
+  const [quick, setQuick] = useState(false)
+  const reduce = useReducedMotion()
+
+  // reduced motion: no sheet at all — just go there
+  const jumpNow = (to, scrollTo) => {
+    if (to) navigate(to)
+    requestAnimationFrame(() =>
+      window.scrollTo({ top: targetTop(scrollTo) ?? 0, behavior: 'instant' }),
+    )
+  }
+  const start = (next) => {
+    pending.current = next
+    coveredRef.current = false
+    setQuick(uses.current >= Q.fullUses)
+    uses.current += 1
+    setPhase('wipe')
+  }
 
   const go = useCallback(
     (to, scrollTo) => {
@@ -108,21 +130,19 @@ export function PageTransitionProvider({ children }) {
         if (top === null) return
         const far = Math.abs(top - window.scrollY) > window.innerHeight * FAR_SCREENS
         if (!far) {
-          window.scrollTo({ top, behavior: 'smooth' })
+          window.scrollTo({ top, behavior: reduce ? 'instant' : 'smooth' })
           return
         }
+        if (reduce) return jumpNow(null, scrollTo)
         // a long jump on the same page: cover with the wipe, jump underneath,
         // then open the curtain on the destination
-        pending.current = { to: null, scrollTo }
-        coveredRef.current = false
-        setPhase('wipe')
+        start({ to: null, scrollTo })
         return
       }
-      pending.current = { to, scrollTo }
-      coveredRef.current = false
-      setPhase('wipe')
+      if (reduce) return jumpNow(to, scrollTo)
+      start({ to, scrollTo })
     },
-    [phase, location.pathname],
+    [phase, location.pathname, reduce],
   )
 
   // Fired when the wipe sheet has fully covered the screen.
@@ -138,7 +158,7 @@ export function PageTransitionProvider({ children }) {
       // the page along under the cover
       window.scrollTo({ top: targetTop(next?.scrollTo) ?? 0, behavior: 'instant' })
       setPhase('curtain')
-    }, C.holdMs)
+    }, quick ? Q.holdMs : C.holdMs)
   }
 
   const handleRevealed = () => setPhase('idle')
@@ -156,8 +176,8 @@ export function PageTransitionProvider({ children }) {
           <motion.div
             className="absolute inset-0"
             initial={{ x: '100%' }}
-            animate={{ x: WIPE.keyframes }}
-            transition={WIPE.transition}
+            animate={{ x: (quick ? QUICK_WIPE : WIPE).keyframes }}
+            transition={(quick ? QUICK_WIPE : WIPE).transition}
             onAnimationComplete={handleCovered}
           >
             <motion.div
@@ -165,14 +185,14 @@ export function PageTransitionProvider({ children }) {
               style={{ background: INK }}
               initial={{ x: '0%' }}
               animate={{ x: phase === 'curtain' ? '-101%' : '0%' }}
-              transition={CURTAIN}
+              transition={quick ? QUICK_CURTAIN : CURTAIN}
             />
             <motion.div
               className="absolute inset-y-0 right-0 w-[51%]"
               style={{ background: INK }}
               initial={{ x: '0%' }}
               animate={{ x: phase === 'curtain' ? '101%' : '0%' }}
-              transition={CURTAIN}
+              transition={quick ? QUICK_CURTAIN : CURTAIN}
               onAnimationComplete={() => {
                 if (phase === 'curtain') handleRevealed()
               }}

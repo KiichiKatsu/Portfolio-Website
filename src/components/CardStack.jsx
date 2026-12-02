@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AnimatePresence,
+  useIsPresent,
   animate,
   motion,
   useMotionValue,
@@ -15,6 +16,7 @@ import OrcidIcon from './icons/OrcidIcon.jsx'
 import logo from '../assets/logo.svg'
 import { profile } from '../data/content.js'
 import { UI_CONFIG } from '../ui-config.js'
+import { pulse } from './pulse.js'
 
 const D = UI_CONFIG.cardDrag
 
@@ -92,9 +94,36 @@ function computeBase(index) {
   const cx = w / 2 - cw / 2
   const cy = Math.max(84, h * 0.4 - ch / 2)
   // index 0 = front card (on top), nudged down-right; index 1 = behind, up-left
-  return index === 0
-    ? { x: cx + 15, y: cy + 13, rot: 4, delay: 0.05 }
-    : { x: cx - 15, y: cy - 11, rot: -5, delay: 0 }
+  const b =
+    index === 0
+      ? { x: cx + 15, y: cy + 13, rot: 4, delay: 0.05 }
+      : { x: cx - 15, y: cy - 11, rot: -5, delay: 0 }
+  // Rubber band: the card's centre may roam anywhere on screen (so it can
+  // reach the bin in the corner) but not off it. Past that it stretches with
+  // resistance (dragElastic) and springs back on release — never a hard stop,
+  // and a card can never be flung off screen and lost.
+  const pad = 24
+  b.bounds = {
+    left: pad - (b.x + cw / 2),
+    right: w - pad - (b.x + cw / 2),
+    top: pad - (b.y + ch / 2),
+    bottom: h - pad - (b.y + ch / 2),
+  }
+  b.cw = cw
+  b.ch = ch
+  return b
+}
+
+// Offset from a card's resting centre to the contact-card button in the
+// floating menu: the deck grows out of that button and folds back into it,
+// so it reads as the button expanding rather than something new appearing.
+function fromButton(base, dx = 0, dy = 0) {
+  const r = document.querySelector('[data-nav="cards"]')?.getBoundingClientRect()
+  if (!r?.width) return { x: 0, y: -18 }
+  return {
+    x: r.left + r.width / 2 - (base.x + base.cw / 2) - dx,
+    y: r.top + r.height / 2 - (base.y + base.ch / 2) - dy,
+  }
 }
 
 function DraggableCard({
@@ -107,6 +136,27 @@ function DraggableCard({
   onRemove,
 }) {
   const base = useRef(computeBase(index)).current
+  const present = useIsPresent()
+  // drag bounds follow the viewport (rotation / resize), or a card could be
+  // stranded off screen
+  const [bounds, setBounds] = useState(base.bounds)
+  useEffect(() => {
+    const onResize = () => {
+      const b = computeBase(index)
+      // the card's left/top stay fixed at mount values; shift the new bounds
+      // by how far the resting spot moved
+      const dx = b.x - base.x
+      const dy = b.y - base.y
+      setBounds({
+        left: b.bounds.left + dx,
+        right: b.bounds.right + dx,
+        top: b.bounds.top + dy,
+        bottom: b.bounds.bottom + dy,
+      })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [index, base])
 
   const x = useMotionValue(0)
   const y = useMotionValue(0)
@@ -125,6 +175,23 @@ function DraggableCard({
 
   const paintRef = useRef(null)
   const armedRef = useRef(false)
+  // where the card grows out of (measured once, on mount)
+  const origin = useRef(null)
+  if (origin.current === null) origin.current = reduced ? {} : fromButton(base)
+  const variants = {
+    // resolved at exit time, so a card that was dragged away still folds
+    // straight back into the button from wherever it is now
+    fold: () =>
+      reduced
+        ? { opacity: 0, transition: { duration: 0.15 } }
+        : {
+            ...fromButton(base, xs.get(), ys.get()),
+            opacity: 0,
+            scale: 0.1,
+            rotate: 0,
+            transition: { duration: 0.32, ease: [0.4, 0, 0.2, 1], delay: base.delay },
+          },
+  }
   const [dragging, setDragging] = useState(false)
   const [trashing, setTrashing] = useState(false)
 
@@ -172,8 +239,18 @@ function DraggableCard({
         animate(y, y.get() + (t.top + t.height / 2 - (c.top + c.height / 2)), opts)
       }
       window.setTimeout(() => {
-        onActive(-1)
+        // confirm: the bin gives one pulse as the card lands in it
+        const bin = trashRef.current
+        if (bin) {
+          pulse(bin, { color: '#e2564f', z: 160 })
+          bin.animate?.(
+            [{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }],
+            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'add' },
+          )
+        }
         onRemove(data.id)
+        // let the pulse read before the bin leaves
+        window.setTimeout(() => onActive(-1), 260)
       }, D.trashFlyMs)
     }
   }
@@ -190,7 +267,13 @@ function DraggableCard({
         <motion.div style={{ rotate: tiltS }}>
           <motion.div
             ref={paintRef}
-            initial={{ opacity: 0, scale: 0.82, rotate: base.rot, y: -18 }}
+            initial={
+              reduced
+                ? { opacity: 0, rotate: base.rot }
+                : { opacity: 0, scale: 0.1, rotate: 0, ...origin.current }
+            }
+            exit="fold"
+            variants={variants}
             animate={
               trashing
                 ? { opacity: 0, scale: 0.05, rotate: base.rot + 35, y: 0 }
@@ -198,6 +281,7 @@ function DraggableCard({
                     opacity: 1,
                     scale: dragging ? D.hoverScale : 1,
                     rotate: base.rot,
+                    x: 0,
                     y: 0,
                   }
             }
@@ -221,10 +305,12 @@ function DraggableCard({
       </motion.div>
 
       {/* interaction layer — 1:1 with the cursor, invisible */}
-      {!trashing && (
+      {!trashing && present && (
         <motion.div
           drag
           dragMomentum
+          dragConstraints={bounds}
+          dragElastic={0.25}
           dragTransition={
             reduced
               ? { power: 0, timeConstant: 0 }
@@ -256,7 +342,7 @@ function DraggableCard({
  * Controlled: the list of card ids lives in App so the nav toggle can reset it
  * to the full set on re-open (fixes the "trash both → won't respawn" bug).
  */
-export default function CardStack({ ids, onRemove }) {
+export default function CardStack({ ids, onRemove, onClose }) {
   const reduced = useReducedMotion()
   const [active, setActive] = useState(0)
   const [armed, setArmed] = useState(false)
@@ -264,14 +350,28 @@ export default function CardStack({ ids, onRemove }) {
 
   const bumpActive = (d) => setActive((n) => Math.max(0, n + d))
 
+  // Esc puts the cards away
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose?.()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
+    <>
+    {/* staging: the page blurs and dims behind the cards so they own the
+        moment. The whole backdrop is one huge "put them away" target; the
+        floating menu (z-95) stays sharp above it, its button now a close. */}
     <motion.div
+      aria-hidden="true"
+      onClick={onClose}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.15 } }}
-      transition={{ duration: 0.2 }}
-      className="pointer-events-none fixed inset-0 z-[100]"
-    >
+      exit={{ opacity: 0, transition: { duration: 0.25, delay: 0.1 } }}
+      transition={{ duration: 0.3 }}
+      className="fixed inset-0 z-[90] bg-ink/30 backdrop-blur-[3px]"
+    />
+    <div className="pointer-events-none fixed inset-0 z-[100]">
       {ids.map((id) => {
         const index = CARDS.findIndex((c) => c.id === id)
         return (
@@ -313,6 +413,7 @@ export default function CardStack({ ids, onRemove }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
+    </>
   )
 }

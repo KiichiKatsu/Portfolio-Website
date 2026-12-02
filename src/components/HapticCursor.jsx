@@ -161,11 +161,18 @@ export default function HapticCursor() {
         raf = requestAnimationFrame(tick)
         return
       }
+      // staged focus (the contact cards, a dialog): while any element marks
+      // itself data-haptic-scope, only buttons inside one can take the cursor —
+      // the blurred page behind must not grab it
+      const scopes = [...document.querySelectorAll('[data-haptic-scope]')]
+      const inScope = (el) => !scopes.length || scopes.some((s) => s.contains(el))
+
       // nearest visible candidate other than the one holding the cursor
       let near = null
       let nearD = Infinity
       for (const el of document.querySelectorAll('[data-haptic]')) {
         if (el === held) continue
+        if (!inScope(el)) continue
         const b = box(el)
         if (!b.hw || !b.hh) continue // display:none / collapsed
         if (el.closest('[data-haptic-off]')) continue // e.g. the hidden bottom bar
@@ -178,10 +185,11 @@ export default function HapticCursor() {
 
       if (held) {
         // gone, or hidden away (e.g. the bottom bar sliding out): let go
-        const heldD = held.isConnected && !held.closest('[data-haptic-off]') ? edgeDist(box(held)) : Infinity
+        const heldD =
+          held.isConnected && !held.closest('[data-haptic-off]') && inScope(held) ? edgeDist(box(held)) : Infinity
         // x-axis targets: the full fight sideways, a short sticky hold vertically
         let escaped = heldD > H.escapeDist
-        if (held.isConnected && held.dataset.hapticAxis === 'x') {
+        if (heldD !== Infinity && held.dataset.hapticAxis === 'x') {
           const b = box(held)
           const outX = Math.max(0, Math.abs(P.x - b.cx) - b.hw)
           const outY = Math.max(0, Math.abs(P.y - b.cy) - b.hh)

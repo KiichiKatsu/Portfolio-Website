@@ -73,4 +73,20 @@ export const UI_CONFIG = {
     durationMs: 520, //  split + slide the two halves off both edges.
     ease: [0.62, 0, 0.2, 1],
   },
+
+  /* ───────────────────────────────────────────────────────────────────────
+     PAGE TRANSITION — FREQUENCY OF USE  (components/PageTransition.jsx)
+
+     The full wipe above is a ~1.9s set piece: lovely once, a toll every
+     time after. The first `fullUses` jumps of a visit get it; after that
+     the same sheet just slides straight across and splits, so the whole
+     round trip stays near the Doherty threshold (~400ms to cover).
+     ─────────────────────────────────────────────────────────────────────── */
+  quick: {
+    fullUses: 1, //      how many jumps per visit get the full cinematic wipe.
+    wipeMs: 300, //      one straight slide to full cover.
+    holdMs: 40, //       black pause while the page jumps underneath.
+    curtainMs: 380, //   split + slide off.
+    ease: [0.65, 0, 0.35, 1],
+  },
 }

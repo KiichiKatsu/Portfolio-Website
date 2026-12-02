@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { PageTransitionProvider } from './components/PageTransition.jsx'
 import ShaderBackground from './components/ShaderBackground.jsx'
+import { InkBackdrop } from './components/Transitions.jsx'
 import Nav from './components/Nav.jsx'
 import Footer from './components/Footer.jsx'
 import FloatMenu from './components/FloatMenu.jsx'
@@ -26,6 +27,7 @@ export default function App() {
     () => (cardsOpen ? setCardsOpen(false) : openCards()),
     [cardsOpen, openCards],
   )
+  const closeCards = useCallback(() => setCardsOpen(false), [])
   const removeCard = useCallback(
     (id) => setCardIds((prev) => prev.filter((x) => x !== id)),
     [],
@@ -35,6 +37,22 @@ export default function App() {
   useEffect(() => {
     if (cardsOpen && cardIds.length === 0) setCardsOpen(false)
   }, [cardsOpen, cardIds])
+
+  // staged focus is real, not just visual: while the cards are out the page
+  // behind can't scroll or take keyboard/screen-reader focus
+  useEffect(() => {
+    if (!cardsOpen) return
+    const root = document.documentElement
+    const behind = document.querySelectorAll('body > #root header, body > #root main, body > #root footer')
+    root.style.overflow = 'hidden'
+    root.style.scrollbarGutter = 'stable'
+    behind.forEach((el) => (el.inert = true))
+    return () => {
+      root.style.overflow = ''
+      root.style.scrollbarGutter = ''
+      behind.forEach((el) => (el.inert = false))
+    }
+  }, [cardsOpen])
 
   // route change: tidy the cards, reset scroll
   useEffect(() => {
@@ -48,7 +66,11 @@ export default function App() {
         className="relative flex min-h-dvh flex-col"
         style={{ paddingBottom: 'var(--float-h)' }}
       >
+        {/* scroll-snap: the page top is the first page of the statement
+            paging — see index.css */}
+        <div aria-hidden="true" className="snap-page pointer-events-none absolute inset-x-0 top-0 h-px" />
         <ShaderBackground />
+        <InkBackdrop />
         <Nav />
         <main className="flex-1">
           <Routes>
@@ -66,7 +88,7 @@ export default function App() {
 
         <AnimatePresence>
           {cardsOpen && (
-            <CardStack key="cardstack" ids={cardIds} onRemove={removeCard} />
+            <CardStack key="cardstack" ids={cardIds} onRemove={removeCard} onClose={closeCards} />
           )}
         </AnimatePresence>
       </div>

@@ -52,6 +52,7 @@ export default function UnderConstruction() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="uc-title"
+          data-haptic-scope
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -71,7 +72,7 @@ export default function UnderConstruction() {
               type="button"
               onClick={dismiss}
               aria-label="Dismiss notice"
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-[6px] text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+              className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-[6px] text-muted transition-colors hover:bg-ink/5 hover:text-ink"
             >
               <X className="h-4 w-4" />
             </button>
@@ -95,7 +96,7 @@ export default function UnderConstruction() {
             <button
               type="button"
               onClick={dismiss}
-              className="mt-5 inline-flex items-center justify-center rounded-[6px] bg-ink px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-ink/90"
+              className="mt-5 inline-flex h-11 items-center justify-center rounded-[6px] bg-ink px-5 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-ink/90 active:scale-[0.97]"
             >
               Got it
             </button>

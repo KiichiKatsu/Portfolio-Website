@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import usePill from './usePill.js'
 import PillLabel from './PillLabel.jsx'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
 import { TransitionLink } from './PageTransition.jsx'
 import { profile } from '../data/content.js'
 import logo from '../assets/logo.svg'
+import IconSwap from './IconSwap.jsx'
 
 // Shared by the top bar and the floating bottom menu (FloatMenu.jsx).
 // Everything lives on the home page now; each item scrolls to its section.
@@ -44,7 +45,15 @@ export default function Nav() {
   const hoveredLink = useRef(null)
   usePill({ rowRef: linksRef, twinRef: linksTwinRef, hovered: hoveredLink })
   const [open, setOpen] = useState(false)
+  const reduce = useReducedMotion()
   const close = () => setOpen(false)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
   return (
     <header className="relative z-50 pt-2 sm:px-1 lg:px-4">
@@ -139,22 +148,41 @@ export default function Nav() {
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[6px] text-ink transition-colors hover:bg-black/5 md:hidden"
+            className="relative z-[60] flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-ink transition-[background-color,transform] duration-150 hover:bg-black/5 active:scale-[0.94] md:hidden"
           >
-            {open ? <X className="h-[18px] w-[18px]" /> : <Menu className="h-[18px] w-[18px]" />}
+            {/* hamburger ↔ close: a blurred crossfade, not a hard swap */}
+            <IconSwap swapKey={open ? 'close' : 'menu'}>
+              {open ? <X className="h-[18px] w-[18px]" /> : <Menu className="h-[18px] w-[18px]" />}
+            </IconSwap>
           </button>
         </div>
 
-        {/* mobile dropdown — hangs off the bar like Awwwards' menus */}
+        {/* mobile dropdown — hangs off the bar like Awwwards' menus. It grows
+            out of the toggle (scaling out of the button's centre)
+            rather than popping in, and the page dims behind it; tap
+            anywhere outside to close. */}
         <AnimatePresence>
           {open && (
             <motion.div
+              key="mobile-scrim"
+              aria-hidden="true"
+              onClick={close}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 z-[-1] bg-ink/20 md:hidden"
+            />
+          )}
+          {open && (
+            <motion.div
               key="mobile-menu"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="absolute inset-x-0 top-full mt-1.5 rounded-[10px] border border-white/60 bg-white/60 p-1.5 shadow-[0_20px_40px_-20px_rgba(30,30,40,0.35)] backdrop-blur-xl md:hidden"
+              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.35 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.35 }}
+              transition={reduce ? { duration: 0.12 } : { type: 'spring', stiffness: 520, damping: 38, mass: 0.8 }}
+              style={{ transformOrigin: 'calc(100% - 26px) -33px' }}
+              className="absolute inset-x-0 top-full mt-1.5 rounded-[10px] border border-white/60 bg-white/70 p-1.5 shadow-[0_20px_40px_-20px_rgba(30,30,40,0.35)] backdrop-blur-xl md:hidden"
             >
               <ul className="flex flex-col">
                 {NAV_ITEMS.map((item) => (
@@ -163,7 +191,7 @@ export default function Nav() {
                       to={item.to}
                       scrollTo={item.scrollTo}
                       onNavigate={close}
-                      className="block rounded-[6px] px-3 py-2.5 text-sm font-medium text-ink/80 transition-colors hover:bg-black/5 hover:text-ink"
+                      className="block rounded-[6px] px-3 py-3 text-sm font-medium text-ink/80 transition-colors hover:bg-black/5 hover:text-ink active:bg-black/10"
                     >
                       {item.label}
                     </TransitionLink>
@@ -175,13 +203,13 @@ export default function Nav() {
                   href={RESUME_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex h-[42px] items-center justify-center rounded-[6px] bg-ink text-sm font-medium text-white"
+                  className="flex h-11 items-center justify-center rounded-[6px] bg-ink text-sm font-medium text-white transition-transform active:scale-[0.97]"
                 >
                   Résumé
                 </a>
                 <a
                   href={`mailto:${profile.links.email}`}
-                  className="flex h-[42px] items-center justify-center rounded-[6px] text-sm font-medium text-ink ring-[0.5px] ring-ink ring-inset"
+                  className="flex h-11 items-center justify-center rounded-[6px] text-sm font-medium text-ink ring-[0.5px] ring-ink ring-inset transition-transform active:scale-[0.97]"
                 >
                   Keep in touch
                 </a>

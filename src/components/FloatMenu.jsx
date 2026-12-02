@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUp, IdCard } from 'lucide-react'
+import { ArrowUp, IdCard, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { TransitionLink } from './PageTransition.jsx'
 import { NAV_ITEMS } from './Nav.jsx'
 import usePill from './usePill.js'
 import PillLabel from './PillLabel.jsx'
 import logo from '../assets/logo.svg'
+import IconSwap from './IconSwap.jsx'
 
 // Home sections tracked by the scroll-spy, in page order.
 const HOME_SECTIONS = NAV_ITEMS.filter((i) => i.scrollTo).map((i) => i.scrollTo)
@@ -41,7 +42,9 @@ export default function FloatMenu({ cardsOpen = false, onToggleCards }) {
   const [section, setSection] = useState(null)
   const [scrolled, setScrolled] = useState(false)
   // hidden while the top bar is on screen; rises in once it has scrolled away
-  const [shown, setShown] = useState(false)
+  // (but never while the cards are out — it holds their close button)
+  const [scrolledPast, setShown] = useState(false)
+  const shown = scrolledPast || cardsOpen
   const rowRef = useRef(null)
   const twinRef = useRef(null)
   const hovered = useRef(null)
@@ -99,7 +102,13 @@ export default function FloatMenu({ cardsOpen = false, onToggleCards }) {
       )
     }
     if (t.kind === 'cards') {
-      const icon = <IdCard className="h-5 w-5" strokeWidth={2} />
+      // open: the button becomes the way to put them away — the icon
+      // crossfades (with a blur) to a close mark rather than snapping
+      const icon = (
+        <IconSwap swapKey={cardsOpen ? 'close' : 'card'}>
+          {cardsOpen ? <X className="h-5 w-5" strokeWidth={2} /> : <IdCard className="h-5 w-5" strokeWidth={2} />}
+        </IconSwap>
+      )
       return copy ? (
         <span key={t.key} className={`${SQUARE} text-ink`}>{icon}</span>
       ) : (
@@ -109,7 +118,7 @@ export default function FloatMenu({ cardsOpen = false, onToggleCards }) {
           onClick={onToggleCards}
           aria-pressed={cardsOpen}
           aria-label={cardsOpen ? 'Hide contact cards' : 'Show contact cards'}
-          title="Contact cards"
+          title={cardsOpen ? 'Put the cards away' : 'Contact cards'}
           data-haptic="plain" data-haptic-axis="x"
           data-nav="cards"
           className={`${SQUARE} text-white`}
@@ -172,7 +181,11 @@ export default function FloatMenu({ cardsOpen = false, onToggleCards }) {
         transition={shown ? { duration: 0.9, ease: [0.22, 1, 0.36, 1] } : { duration: 0.35, ease: 'easeOut' }}
         // while hidden: no clicks, and the haptic cursor ignores its tiles
         data-haptic-off={shown ? undefined : ''}
-        className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-2 sm:bottom-6"
+        // z-95: above the cards' blurred backdrop (z-90), so the cards button
+        // stays sharp as their close — through the fade-out too. With the cards
+        // out, the bar is the only thing the haptic cursor can reach.
+        data-haptic-scope={cardsOpen ? '' : undefined}
+        className={`pointer-events-none fixed inset-x-0 bottom-3 flex justify-center px-2 sm:bottom-6 z-[95]`}
       >
         {/* tiles are 40px; radii are concentric (10 = 6 + 4 padding) */}
         <div data-nav-bar className={`rounded-[10px] p-1 ${shown ? 'pointer-events-auto' : ''} ${glass}`}>

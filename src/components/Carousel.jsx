@@ -10,13 +10,18 @@ const EASE = [0.22, 1, 0.36, 1]
  *   - left:  numbered list; only the active item expands to show its blurb,
  *            with a thin progress line that fills, then advances to the next.
  *   - right: one large media panel that crossfades to the active item.
- * Click / focus an item to jump to it. Hovering the section pauses the timer
- * (the progress line freezes in place). Arrow keys move between items.
+ * Click / focus an item to jump to it — that also hands control to you and
+ * stops the autoplay for good. Hovering the section pauses the timer (the
+ * progress line freezes in place). Arrow keys move between items.
  * Autoplay is off when the user prefers reduced motion.
  */
 export default function Carousel({ items, label, dark = false }) {
   const [active, setActive] = useState(0)
   const [paused, setPaused] = useState(false)
+  // once you pick an item yourself, the carousel stops choosing for you —
+  // it won't yank your selection away six seconds later (touch has no hover
+  // to pause it)
+  const [userDriven, setUserDriven] = useState(false)
   const reduceMotion = useReducedMotion()
   const tabRefs = useRef([])
   const panelId = useId() // unique per carousel — there are two on the Projects page
@@ -37,12 +42,13 @@ export default function Carousel({ items, label, dark = false }) {
     if (next === null) return
     e.preventDefault()
     const i = ((next % count) + count) % count
+    setUserDriven(true)
     go(i)
     tabRefs.current[i]?.focus()
   }
 
   const current = items[active]
-  const autoplay = !reduceMotion && count > 1
+  const autoplay = !reduceMotion && count > 1 && !userDriven
 
   return (
     <div
@@ -52,8 +58,15 @@ export default function Carousel({ items, label, dark = false }) {
     >
         {/* ── Media panel ─────────────────────────────────────────────── */}
         <div className="md:order-2">
-          <div
+          {/* the panel is the section's centrepiece: it makes its entrance with
+              a mask wipe (bottom → top) the first time it scrolls into view */}
+          <motion.div
             id={panelId}
+            initial={reduceMotion ? false : { clipPath: 'inset(100% 0% 0% 0% round 10px)' }}
+            // the clip is released afterwards, or it would cut off the shadow
+            whileInView={{ clipPath: 'inset(0% 0% 0% 0% round 10px)', transitionEnd: { clipPath: 'none' } }}
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ duration: 0.75, ease: EASE }}
             role="tabpanel"
             aria-label={current.title}
             className={`relative aspect-[4/3] overflow-hidden rounded-[10px] border ${dark ? 'border-white/10' : 'border-white/60'} bg-gradient-to-br from-[#e9e7f3] via-[#eef1f6] to-[#e6f2ea] shadow-[0_1px_2px_rgba(30,30,40,0.04),0_28px_60px_-24px_rgba(30,30,40,0.28)]`}
@@ -62,9 +75,11 @@ export default function Carousel({ items, label, dark = false }) {
               <motion.div
                 key={active}
                 className="absolute inset-0"
-                initial={{ opacity: 0, scale: 1.03 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
+                // crossfade through a soft blur so the swap reads as one image
+                // resolving into the next, not a cut
+                initial={{ opacity: 0, scale: 1.03, filter: 'blur(8px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, filter: 'blur(8px)' }}
                 transition={{ duration: reduceMotion ? 0 : 0.6, ease: EASE }}
               >
                 {current.image ? (
@@ -94,7 +109,7 @@ export default function Carousel({ items, label, dark = false }) {
                 )}
               </motion.div>
             </AnimatePresence>
-          </div>
+          </motion.div>
         </div>
 
         {/* ── Numbered list ───────────────────────────────────────────── */}
@@ -116,7 +131,10 @@ export default function Carousel({ items, label, dark = false }) {
                   aria-selected={isActive}
                   aria-controls={panelId}
                   tabIndex={isActive ? 0 : -1}
-                  onClick={() => go(i)}
+                  onClick={() => {
+                    setUserDriven(true)
+                    go(i)
+                  }}
                   // sucks the cursor in like the buttons; "plain" = no ring, the
                   // title's marker is its highlight (see .carousel-title in index.css)
                   data-haptic="plain"

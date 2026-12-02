@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   animate,
   useMotionValue,
@@ -58,6 +58,144 @@ function originOf(name) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, r0: Math.max(r.width, r.height) / 2 }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE INK LAYER — one circle for the whole page.
+   The ink isn't a box painted on the dark sections: it's a single fixed
+   circle on the lowest layer (just above the shader), and the dark sections
+   are transparent white text floating over it. Every PressPin reports its
+   progress here; the circle follows whichever pin you've reached last:
+     before any pin → no ink · inside a press → growing · between a press and
+     its release → full screen · inside a release → shrinking.
+   Content is masked to it: light sections show only OUTSIDE the circle,
+   dark-section text only INSIDE — so going back up, the circle simply grows
+   and the statement appears inside it; no black slab slides in to meet it.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const ink = {
+  pins: new Set(), //  { wrap, press, origin, raw, snapped }
+  masks: new Set(), // { el, inside }
+  fill: null,
+  rings: [],
+  raf: 0,
+}
+const scheduleInk = () => {
+  if (!ink.raf) ink.raf = requestAnimationFrame(drawInk)
+}
+
+// how far a pin's circle has swollen (0 → 1), with the two safety ramps that
+// keep a fast scroll from ever exposing an edge: forced to finish over the
+// pin's last stretch, and forced back to its start over the first stretch
+const pinProgress = (p) => {
+  const t = p.raw.get()
+  const ramp = 1 - FORCE_FROM
+  return clamp01(Math.min(Math.max(p.snapped.get(), (t - FORCE_FROM) / ramp), t / ramp))
+}
+
+function drawInk() {
+  ink.raf = 0
+  const W = window.innerWidth
+  const H = window.innerHeight
+  // the last pin you've scrolled into decides the circle
+  let cur = null
+  let curTop = -Infinity
+  for (const p of ink.pins) {
+    if (!p.wrap.current || p.raw.get() <= 0) continue
+    const top = p.wrap.current.getBoundingClientRect().top
+    if (top > curTop) {
+      cur = p
+      curTop = top
+    }
+  }
+  const e = cur ? pinProgress(cur) : 0
+  const cover = cur ? (cur.press ? e : 1 - e) : 0 // 1 = screen fully ink
+  const o = originOf(cur?.origin)
+  // far enough to reach the furthest corner from the origin
+  const R = Math.max(Math.hypot(o.x, o.y), Math.hypot(W - o.x, o.y), Math.hypot(o.x, H - o.y), Math.hypot(W - o.x, H - o.y)) * 1.02
+  // begins/ends as a disc the size of the menu item, hidden behind it
+  const r = cover > 0.001 ? o.r0 + cover * (R - o.r0) : 0
+  const full = cover >= 0.999
+  const none = r === 0
+
+  if (ink.fill) ink.fill.style.clipPath = `circle(${r}px at ${o.x}px ${o.y}px)`
+  ink.rings.forEach((el, i) => {
+    if (!el) return
+    const rr = r + (i + 1) * 46 * (1 - cover) + 8
+    el.style.left = `${o.x}px`
+    el.style.top = `${o.y}px`
+    el.style.width = el.style.height = `${rr * 2}px`
+    // ripples ease in over the first stretch instead of appearing at full strength
+    const fadeIn = smooth(clamp01(cover / 0.18))
+    el.style.opacity = String(!none && !full ? fadeIn * (1 - cover) * (0.5 / (i + 1)) : 0)
+  })
+
+  for (const m of ink.masks) {
+    const el = m.el
+    // settled states need no mask at all: just shown or hidden
+    const hidden = m.inside ? none : full
+    const plain = m.inside ? full : none
+    el.style.visibility = hidden ? 'hidden' : ''
+    if (hidden || plain) {
+      el.style.maskImage = el.style.webkitMaskImage = ''
+      continue
+    }
+    const b = el.getBoundingClientRect()
+    const at = `circle at ${o.x - b.left}px ${o.y - b.top}px`
+    const g = m.inside
+      ? `radial-gradient(${at}, #000 ${r}px, transparent ${r + 1}px)`
+      : `radial-gradient(${at}, transparent ${r}px, #000 ${r + 1}px)`
+    el.style.maskImage = el.style.webkitMaskImage = g
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', scheduleInk, { passive: true })
+  window.addEventListener('resize', scheduleInk)
+}
+
+/** The ink itself: render once, near the root. */
+export function InkBackdrop() {
+  const fill = useRef(null)
+  const rings = useRef([])
+  useLayoutEffect(() => {
+    ink.fill = fill.current
+    ink.rings = rings.current
+    scheduleInk()
+    return () => {
+      ink.fill = null
+      ink.rings = []
+    }
+  }, [])
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-[5] overflow-hidden">
+      {[0, 1, 2].map((i) => (
+        <div
+          key={i}
+          ref={(el) => (rings.current[i] = el)}
+          className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink"
+          style={{ opacity: 0 }}
+        />
+      ))}
+      <div ref={fill} className="absolute inset-0 bg-ink" style={{ clipPath: 'circle(0px at 50% 100%)' }} />
+    </div>
+  )
+}
+
+/** Mask an element to the ink circle: `inside` for white text that lives on
+ *  the ink, otherwise it shows only where the ink isn't. */
+export function useInkMask(ref, inside = false, enabled = true) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !enabled) return
+    const m = { el, inside }
+    ink.masks.add(m)
+    scheduleInk()
+    return () => {
+      ink.masks.delete(m)
+      el.style.visibility = ''
+      el.style.maskImage = el.style.webkitMaskImage = ''
+    }
+  }, [ref, inside, enabled])
+}
+
 // length: how many screens of scrolling the pin holds for (longer = slower build)
 // z: stacking of the pinned section
 // tuck: pull this pin one screen up under the section before (the Projects release
@@ -66,10 +204,11 @@ export function PressPin({ mode = 'press', origin, length = 1, z = 1, tuck = fal
   const press = mode === 'press'
   const wrap = useRef(null)
   const pin = useRef(null)
-  const fill = useRef(null)
-  const rings = useRef([])
+  const content = useRef(null)
   const [top, setTop] = useState(0)
   const reduce = useReducedMotion()
+  // this section is light: it shows only where the ink isn't
+  useInkMask(content, false, !reduce)
 
   // press: stick when the section's bottom meets the screen's bottom
   // release: stick when the section's top meets the screen's top
@@ -122,36 +261,19 @@ export function PressPin({ mode = 'press', origin, length = 1, z = 1, tuck = fal
     }
   })
 
-  const draw = () => {
-    const W = window.innerWidth
-    const H = window.innerHeight
-    const o = originOf(origin)
-    // far enough to reach the furthest corner from the origin
-    const R = Math.max(Math.hypot(o.x, o.y), Math.hypot(W - o.x, o.y), Math.hypot(o.x, H - o.y), Math.hypot(W - o.x, H - o.y)) * 1.02
-    // the committed snap, bounded by two safety ramps so a fast scroll can never
-    // expose an edge: forced to finish over the pin's last stretch, and forced
-    // back to its start over the first stretch (for a release, fully ink again
-    // just as the dark section above returns)
-    const t = raw.get()
-    const ramp = 1 - FORCE_FROM
-    const e = clamp01(Math.min(Math.max(snapped.get(), (t - FORCE_FROM) / ramp), t / ramp))
-    const cover = press ? e : 1 - e // 1 = screen fully ink
-    // begins/ends as a disc the size of the menu item, hidden behind it
-    const r = cover > 0.001 ? o.r0 + cover * (R - o.r0) : 0
-    if (fill.current) fill.current.style.clipPath = `circle(${r}px at ${o.x}px ${o.y}px)`
-    rings.current.forEach((el, i) => {
-      if (!el) return
-      const rr = r + (i + 1) * 46 * (1 - cover) + 8
-      el.style.left = `${o.x}px`
-      el.style.top = `${o.y}px`
-      el.style.width = el.style.height = `${rr * 2}px`
-      // ripples ease in over the first stretch instead of appearing at full strength
-      const fadeIn = smooth(clamp01(cover / 0.18))
-      el.style.opacity = String(cover > 0.001 && cover < 0.999 ? fadeIn * (1 - cover) * (0.5 / (i + 1)) : 0)
-    })
-  }
-  useMotionValueEvent(snapped, 'change', draw)
-  useMotionValueEvent(raw, 'change', draw)
+  // report to the shared ink layer
+  useEffect(() => {
+    if (reduce) return
+    const p = { wrap, press, origin, raw, snapped }
+    ink.pins.add(p)
+    scheduleInk()
+    return () => {
+      ink.pins.delete(p)
+      scheduleInk()
+    }
+  }, [reduce, press, origin, raw, snapped])
+  useMotionValueEvent(snapped, 'change', scheduleInk)
+  useMotionValueEvent(raw, 'change', scheduleInk)
 
   if (reduce) return children
 
@@ -165,30 +287,7 @@ export function PressPin({ mode = 'press', origin, length = 1, z = 1, tuck = fal
       style={tuck ? { marginTop: '-100svh' } : undefined}
     >
       <div ref={pin} className="sticky" style={{ top, zIndex: z }}>
-        {children}
-        {/* one viewport tall: the press covers the section's last screen, the
-            release uncovers its first */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 z-10 h-[100svh] overflow-hidden ${
-            press ? 'bottom-0' : 'top-0'
-          }`}
-        >
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              ref={(el) => (rings.current[i] = el)}
-              className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink"
-              style={{ opacity: 0 }}
-            />
-          ))}
-          <div
-            ref={fill}
-            className="absolute inset-0 bg-ink"
-            // release starts fully covered so it meets the dark section seamlessly
-            style={{ clipPath: press ? 'circle(0px at 50% 100%)' : 'circle(300vmax at 50% 100%)' }}
-          />
-        </div>
+        <div ref={content}>{children}</div>
       </div>
       {/* the screen of scrolling the pin holds for */}
       <div aria-hidden="true" style={{ height: `${length * 100}svh` }} />

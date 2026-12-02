@@ -66,6 +66,27 @@
 }
 
 
+/* Statement paging (Statements.jsx adds .statement-snap to <html>). From the
+   top of the page to the last statement, scrolling moves in whole pages:
+   hero ▸ statement 1 ▸ 2 ▸ 3. snap-stop: always means a hard flick still
+   stops at the next page instead of skipping one. Everything after the last
+   statement sits in one oversized snap area (.snap-free), inside which the
+   browser lets you scroll freely (its scroll-margin carries it over the footer). */
+html.statement-snap {
+  scroll-snap-type: y mandatory;
+}
+.snap-page {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.snap-free {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  /* stretch the free area past the footer, so you can stop anywhere near
+     the bottom instead of being pulled back up */
+  scroll-margin-bottom: 200vh;
+}
+
 /* Carousel progress line — fills left→right; animationend advances the slide. */
 @keyframes carousel-progress {
   from { transform: scaleX(0); }
@@ -127,8 +148,8 @@ html:not(.haptic-cursor) [role='tab']:not([aria-selected='true']):hover .carouse
   color: var(--color-ink);
 }
 
-/* "TOUCH" buzzes like a phone on a desk: a short burst every few seconds, and
-   on hover. */
+/* "TOUCH" buzzes like a phone on a desk: a short burst every few seconds (a
+   few times only), and on hover. */
 @keyframes buzz {
   0%, 8%, 100% { transform: translate(0, 0) rotate(0); }
   1% { transform: translate(-2px, 1px) rotate(-0.6deg); }
@@ -146,9 +167,11 @@ html:not(.haptic-cursor) [role='tab']:not([aria-selected='true']):hover .carouse
   60% { transform: translate(2px, 1px) rotate(0.5deg); }
   75% { transform: translate(-1px, 0); }
 }
+/* Frequency of use: a perpetual loop turns into noise. It buzzes a few
+   times to get noticed, then rests — hovering still sets it off. */
 @media (prefers-reduced-motion: no-preference) {
   .touch-buzz-wrap {
-    animation: buzz 5s 2s infinite;
+    animation: buzz 5s 2s 3;
   }
   .touch-buzz-wrap:hover {
     animation: buzz-once 0.45s;

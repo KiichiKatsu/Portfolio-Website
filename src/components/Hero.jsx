@@ -96,9 +96,10 @@ export default function Hero() {
                   href={href}
                   {...(external ? { target: '_blank', rel: 'noreferrer noopener' } : {})}
                   data-haptic data-haptic-axis="x"
-                  // padding = breathing room for the highlight ring; the negative
+                  // padding = breathing room for the highlight ring and a
+                  // finger-sized target (Fitts) around 11px text; the negative
                   // margin keeps the text exactly where it was
-                  className="-mx-2.5 -my-1.5 rounded-[6px] px-2.5 py-1.5 transition-colors hover:text-ink"
+                  className="-mx-2.5 -my-2.5 rounded-[6px] px-2.5 py-2.5 transition-colors hover:text-ink"
                 >
                   {label} ↗
                 </a>
