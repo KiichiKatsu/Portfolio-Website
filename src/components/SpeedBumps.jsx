@@ -13,7 +13,7 @@ import { animate } from 'framer-motion'
 const CAPTURE = 0.22 //     how close (in screens) a resting point must be to an edge to be pulled onto it
 const SETTLE_MS = 140 //    quiet time after the last scroll event before we call it "at rest"
 const GLIDE = { type: 'spring', stiffness: 110, damping: 22, mass: 1 } // the ease onto the edge
-const TOP_MARGIN = 0.027 //  breathing room (in screens) left above a section when it lands on its top edge
+const HEAD_ROOM = 0.09 //   breathing room (in screens) left above a section's kicker + hairline when it lands
 
 // A section's edges in page coordinates: its top at the top of the screen,
 // and — if it's taller than the screen — its bottom at the bottom.
@@ -27,7 +27,12 @@ function edgesOf(id) {
   const top = pin
     ? pin.getBoundingClientRect().top + window.scrollY + parseFloat(pin.dataset.pinRelease) * vh
     : el.getBoundingClientRect().top + window.scrollY
-  const edges = [top - vh * TOP_MARGIN]
+  // frame the header, not the section box: the kicker sits HEAD_ROOM below
+  // the top of the screen, whatever padding or centring the section has
+  const head = el.querySelector('header')
+  const headTop = head ? head.getBoundingClientRect().top - el.getBoundingClientRect().top : 0
+  const room = Math.min(96, Math.max(48, vh * HEAD_ROOM))
+  const edges = [top + headTop - room]
   if (el.offsetHeight > vh + 40) edges.push(top + el.offsetHeight - vh)
   return edges
 }
