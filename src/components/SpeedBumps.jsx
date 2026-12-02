@@ -15,8 +15,8 @@ const SETTLE_MS = 140 //    quiet time after the last scroll event before we cal
 const GLIDE = { type: 'spring', stiffness: 110, damping: 22, mass: 1 } // the ease onto the edge
 const HEAD_ROOM = 0.09 //   breathing room (in screens) left above a section's kicker + hairline when it lands
 
-// A section's edges in page coordinates: its top at the top of the screen,
-// and — if it's taller than the screen — its bottom at the bottom.
+// A section's single detent in page coordinates: its header near the top of
+// the screen, kicker and hairline in view.
 function edgesOf(id) {
   const el = document.getElementById(id)
   if (!el) return []
@@ -32,9 +32,8 @@ function edgesOf(id) {
   const head = el.querySelector('header')
   const headTop = head ? head.getBoundingClientRect().top - el.getBoundingClientRect().top : 0
   const room = Math.min(96, Math.max(48, vh * HEAD_ROOM))
-  const edges = [top + headTop - room]
-  if (el.offsetHeight > vh + 40) edges.push(top + el.offsetHeight - vh)
-  return edges
+  // one detent per section: the header landing, nothing at its bottom
+  return [top + headTop - room]
 }
 
 export default function SpeedBumps({ ids }) {
