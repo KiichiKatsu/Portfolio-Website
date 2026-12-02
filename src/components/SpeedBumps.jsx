@@ -13,7 +13,7 @@ import { animate } from 'framer-motion'
 const CAPTURE = 0.22 //     how close (in screens) a resting point must be to an edge to be pulled onto it
 const SETTLE_MS = 140 //    quiet time after the last scroll event before we call it "at rest"
 const GLIDE = { type: 'spring', stiffness: 110, damping: 22, mass: 1 } // the ease onto the edge
-const TOP_MARGIN = 0.08 //  breathing room (in screens) left above a section when it lands on its top edge
+const TOP_MARGIN = 0.027 //  breathing room (in screens) left above a section when it lands on its top edge
 
 // A section's edges in page coordinates: its top at the top of the screen,
 // and — if it's taller than the screen — its bottom at the bottom.
