@@ -60,7 +60,13 @@ export const research = [
   },
 ]
 
-// Every carousel item shares the shape: { title, subtitle?, blurb, tags[] }
+// Every carousel item shares the shape:
+//   { title, subtitle?, blurb, tags[],
+//     images?: [importedImage, ...]   — the panel's slideshow + the expanded gallery
+//                                       (three placeholder frames stand in until set)
+//     details?: [paragraph, ...]      — the expanded view's text (falls back to blurb)
+//     meta?: [{ label, value }, ...]  — e.g. Role, Year, Tools
+//     links?: [{ label, href }, ...] }
 
 export const hardware = [
   {
