@@ -13,7 +13,7 @@ import { animate } from 'framer-motion'
 const CAPTURE = 0.22 //     how close (in screens) a resting point must be to an edge to be pulled onto it
 const SETTLE_MS = 140 //    quiet time after the last scroll event before we call it "at rest"
 const GLIDE = { type: 'spring', stiffness: 110, damping: 22, mass: 1 } // the ease onto the edge
-const HEAD_ROOM = 0.09 //   breathing room (in screens) left above a section's kicker + hairline when it lands
+const HEAD_ROOM = 0.045 //   breathing room (in screens) left above a section's kicker + hairline when it lands
 
 // A section's single detent in page coordinates: its header near the top of
 // the screen, kicker and hairline in view.
@@ -31,7 +31,7 @@ function edgesOf(id) {
   // the top of the screen, whatever padding or centring the section has
   const head = el.querySelector('header')
   const headTop = head ? head.getBoundingClientRect().top - el.getBoundingClientRect().top : 0
-  const room = Math.min(96, Math.max(48, vh * HEAD_ROOM))
+  const room = Math.min(48, Math.max(24, vh * HEAD_ROOM))
   // one detent per section: the header landing, nothing at its bottom
   return [top + headTop - room]
 }
