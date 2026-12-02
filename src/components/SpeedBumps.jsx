@@ -13,6 +13,7 @@ import { animate } from 'framer-motion'
 const CAPTURE = 0.22 //     how close (in screens) a resting point must be to an edge to be pulled onto it
 const SETTLE_MS = 140 //    quiet time after the last scroll event before we call it "at rest"
 const GLIDE = { type: 'spring', stiffness: 110, damping: 22, mass: 1 } // the ease onto the edge
+const HANDOFF = 0.5 //      once this much of a section has scrolled off the top (heading down), it hands on to the next
 const HEAD_ROOM = 0.0225 //   breathing room (in screens) left above a section's kicker + hairline when it lands
 
 // A section's single detent in page coordinates: its header near the top of
@@ -41,6 +42,8 @@ export default function SpeedBumps({ ids }) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let timer = 0
     let glide = null
+    let lastY = window.scrollY
+    let down = true // direction of your last scroll
     const stop = () => {
       glide?.stop()
       glide = null
@@ -59,6 +62,20 @@ export default function SpeedBumps({ ids }) {
           if (d < reach && (best === null || d < Math.abs(best - y))) best = edge
         }
       }
+      // rubber band forward: resting heading down with over half of a bumped
+      // section scrolled off screen → pull on to the next bumped section
+      if (best === null && down) {
+        for (let i = 0; i < ids.length - 1; i++) {
+          const el = document.getElementById(ids[i])
+          if (!el) continue
+          const top = el.getBoundingClientRect().top + y
+          const past = (y - top) / el.offsetHeight
+          if (past >= HANDOFF && past < 1) {
+            best = edgesOf(ids[i + 1])[0] ?? null
+            break
+          }
+        }
+      }
       if (best === null || Math.abs(best - y) < 2) return
       glide = animate(y, best, {
         ...GLIDE,
@@ -67,6 +84,9 @@ export default function SpeedBumps({ ids }) {
       })
     }
     const onScroll = () => {
+      const y = window.scrollY
+      if (y !== lastY) down = y > lastY
+      lastY = y
       if (glide) return // our own ease — don't re-trigger
       clearTimeout(timer)
       timer = setTimeout(settle, SETTLE_MS)
